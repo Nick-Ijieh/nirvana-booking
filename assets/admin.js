@@ -88,15 +88,37 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 
   /* ---------------- Load & render bookings ---------------- */
+  // Supabase returns at most 1000 rows per request, so fetch in pages
+  // until everything has been loaded.
+  async function fetchAllBookings() {
+    const pageSize = 1000;
+    let all = [];
+    let from = 0;
+
+    while (true) {
+      const { data, error } = await supabaseClient
+        .from("bookings")
+        .select("*")
+        .order("start_time", { ascending: true })
+        .order("id", { ascending: true }) // tie-breaker so pages don't overlap or skip rows
+        .range(from, from + pageSize - 1);
+
+      if (error) return { data: null, error };
+
+      all = all.concat(data);
+      if (data.length < pageSize) break; // last page reached
+      from += pageSize;
+    }
+
+    return { data: all, error: null };
+  }
+
   async function loadBookings() {
     loadingMsg.style.display = "block";
     bookingsBody.innerHTML = "";
     emptyMsg.style.display = "none";
 
-    const { data, error } = await supabaseClient
-      .from("bookings")
-      .select("*")
-      .order("start_time", { ascending: true });
+    const { data, error } = await fetchAllBookings();
 
     loadingMsg.style.display = "none";
 
